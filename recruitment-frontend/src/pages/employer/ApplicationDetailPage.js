@@ -404,7 +404,13 @@ const ApplicationDetailPage = () => {
   const formatSalary = (salary) => {
     if (!salary) return 'Thương lượng';
     if (salary.isHidden) return 'Thương lượng';
-    return `${salary.min.toLocaleString()} - ${salary.max.toLocaleString()} ${salary.currency}/${salary.period}`;
+    // Job co the thieu min/max (bo trong khi tao/sua tin) -> khong goi toLocaleString tren undefined
+    const min = Number(salary.min) || 0;
+    const max = Number(salary.max) || 0;
+    if (!min && !max) return 'Thương lượng';
+    const suffix = `${salary.currency || 'VND'}${salary.period ? `/${salary.period}` : ''}`;
+    if (min && max) return `${min.toLocaleString()} - ${max.toLocaleString()} ${suffix}`;
+    return `${(min || max).toLocaleString()} ${suffix}`;
   };
   
   const renderApplicationHistory = () => {

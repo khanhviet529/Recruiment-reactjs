@@ -90,8 +90,13 @@ const CompanyDetail = () => {
   }
 
   const formatSalary = (salary) => {
-    if (salary.isHidden) return 'Thương lượng';
-    return `${salary.min.toLocaleString()} - ${salary.max.toLocaleString()} ${salary.currency}/${salary.period}`;
+    if (!salary || salary.isHidden) return 'Thương lượng';
+    const min = Number(salary.min) || 0;
+    const max = Number(salary.max) || 0;
+    if (!min && !max) return 'Thương lượng';
+    const suffix = `${salary.currency || 'VND'}${salary.period ? `/${salary.period}` : ''}`;
+    if (min && max) return `${min.toLocaleString()} - ${max.toLocaleString()} ${suffix}`;
+    return `${(min || max).toLocaleString()} ${suffix}`;
   };
 
   const formatDate = (dateString) => {

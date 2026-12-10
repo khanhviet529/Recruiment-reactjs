@@ -293,6 +293,25 @@ const router = jsonServer.router('database.json');
 const middlewares = jsonServer.defaults();
 
 app.use(middlewares);
+
+// DELETE chi xoa DUNG 1 ban ghi.
+// json-server 0.17 sau moi lenh DELETE se quet ca DB va xoa moi ban ghi co
+// truong "xxxId" khong tro toi id nao trong bang "xxxs" (cascade). O DB nay
+// jobs.employerId / applications.candidateId luu id cua USER chu khong phai id
+// trong bang employers / candidates, nen xoa 1 tin bat ky (ke ca 1 thong bao)
+// la xoa sach toan bo jobs, applications, savedJobs, searchHistory...
+app.delete('/:resource/:id', (req, res, next) => {
+  const { resource, id } = req.params;
+  const collection = router.db.get(resource);
+  if (!Array.isArray(collection.value())) return next();
+
+  const item = collection.find(doc => String(doc.id) === String(id)).value();
+  if (!item) return res.status(404).json({});
+
+  collection.remove(doc => String(doc.id) === String(id)).write();
+  res.status(200).json({});
+});
+
 app.use(router);
 
 const PORT = process.env.PORT || 5000;
