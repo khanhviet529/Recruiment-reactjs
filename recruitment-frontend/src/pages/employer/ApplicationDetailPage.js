@@ -43,6 +43,7 @@ import {
   FileTextOutlined
 } from '@ant-design/icons';
 import moment from 'moment';
+import { formatSalary } from '../../utils/formatters';
 
 const { Title, Text, Paragraph } = Typography;
 const { TextArea } = Input;
@@ -401,17 +402,6 @@ const ApplicationDetailPage = () => {
     updateApplicationStatus(actionToConfirm);
   };
   
-  const formatSalary = (salary) => {
-    if (!salary) return 'Thương lượng';
-    if (salary.isHidden) return 'Thương lượng';
-    // Job co the thieu min/max (bo trong khi tao/sua tin) -> khong goi toLocaleString tren undefined
-    const min = Number(salary.min) || 0;
-    const max = Number(salary.max) || 0;
-    if (!min && !max) return 'Thương lượng';
-    const suffix = `${salary.currency || 'VND'}${salary.period ? `/${salary.period}` : ''}`;
-    if (min && max) return `${min.toLocaleString()} - ${max.toLocaleString()} ${suffix}`;
-    return `${(min || max).toLocaleString()} ${suffix}`;
-  };
   
   const renderApplicationHistory = () => {
     const stages = [];

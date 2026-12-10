@@ -324,10 +324,6 @@ const HomePage = () => {
     navigate(searchUrl);
   };
 
-  const formatSalary = (salary) => {
-    if (salary.isHidden) return 'Thương lượng';
-    return `${salary.min} - ${salary.max} ${salary.currency}/${salary.period}`;
-  };
 
   // Calculate current jobs to display
   const indexOfLastJob = currentPage * jobsPerPage;

@@ -10,6 +10,7 @@ import {
 } from '@ant-design/icons';
 import { Tag, Tooltip } from 'antd';
 import { useSavedJobs } from '../../context/SavedJobsContext';
+import { formatSalary } from '../../utils/formatters';
 
 const JobCard = ({ job, savedJobs = [], onSaveJob }) => {
   const { isJobSaved, toggleSaveJob } = useSavedJobs();
@@ -17,11 +18,6 @@ const JobCard = ({ job, savedJobs = [], onSaveJob }) => {
   // Use context if available, otherwise fall back to props
   const isSaved = isJobSaved ? isJobSaved(job.id) : savedJobs.includes(job.id);
 
-  const formatSalary = (salary) => {
-    if (!salary) return 'Thương lượng';
-    if (salary.isHidden) return 'Thương lượng';
-    return `${salary.min?.toLocaleString()} - ${salary.max?.toLocaleString()} ${salary.currency}/${salary.period}`;
-  };
 
   const formattedDate = (dateString) => {
     if (!dateString) return '';

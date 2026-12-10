@@ -42,6 +42,7 @@ import parse from 'html-react-parser';
 import SimpleApplicationForm from '../../components/candidate/Applications/SimpleApplicationForm';
 import CVUploader from '../../components/common/CVUploader';
 import { CLOUDINARY_CONFIG } from '../../services/configService';
+import { formatSalary } from '../../utils/formatters';
 
 const { Title, Text, Paragraph } = Typography;
 
@@ -417,21 +418,11 @@ const JobDetailPage = () => {
   }
   
   // Format currency function
-  const formatCurrency = (amount, currency = 'VND') => {
-    return new Intl.NumberFormat('vi-VN', { 
-      style: 'currency', 
-      currency: currency,
-      maximumFractionDigits: 0
-    }).format(amount);
-  };
   
   // Format salary range
   const formatSalaryRange = () => {
-    if (!job.salary) return 'Negotiable';
-    
-    if (job.salary.isHidden) return 'Negotiable';
-    
-    return `${formatCurrency(job.salary.min, job.salary.currency)} - ${formatCurrency(job.salary.max, job.salary.currency)} (${job.salary.period})`;
+    // Dung ham chung: khong hien "NaN ₫" khi nha tuyen dung de trong luong
+    return formatSalary(job?.salary);
   };
   
   return (

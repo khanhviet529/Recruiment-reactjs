@@ -18,6 +18,7 @@ import {
   TeamOutlined,
   TwitterOutlined,
 } from '@ant-design/icons';
+import { formatSalary } from '../utils/formatters';
 
 const CompanyDetail = () => {
   const { id } = useParams();
@@ -89,15 +90,6 @@ const CompanyDetail = () => {
     );
   }
 
-  const formatSalary = (salary) => {
-    if (!salary || salary.isHidden) return 'Thương lượng';
-    const min = Number(salary.min) || 0;
-    const max = Number(salary.max) || 0;
-    if (!min && !max) return 'Thương lượng';
-    const suffix = `${salary.currency || 'VND'}${salary.period ? `/${salary.period}` : ''}`;
-    if (min && max) return `${min.toLocaleString()} - ${max.toLocaleString()} ${suffix}`;
-    return `${(min || max).toLocaleString()} ${suffix}`;
-  };
 
   const formatDate = (dateString) => {
     const options = { year: 'numeric', month: 'long', day: 'numeric' };

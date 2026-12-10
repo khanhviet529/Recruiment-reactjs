@@ -52,6 +52,7 @@ import {
 import moment from 'moment';
 import parse from 'html-react-parser';
 import ApplicationStatus from '../../components/candidate/Applications/ApplicationStatus';
+import { formatSalary } from '../../utils/formatters';
 
 const { Title, Text, Paragraph } = Typography;
 const { TabPane } = Tabs;
@@ -425,11 +426,6 @@ const ApplicationDetailPage = () => {
     );
   };
   
-  const formatSalary = (salary) => {
-    if (!salary) return 'N/A';
-    if (salary.isHidden) return 'Thương lượng';
-    return `${salary.min} - ${salary.max} ${salary.currency}/${salary.period}`;
-  };
   
   const handlePdfPreview = () => {
     if (application?.resume?.url || application?.resumeUrl) {

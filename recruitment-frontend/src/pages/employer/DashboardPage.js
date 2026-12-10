@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useSelector } from 'react-redux';
 import axios from 'axios';
 import { Link } from 'react-router-dom';
-import { Table, Button } from 'antd';
+import { Table, Button, message } from 'antd';
 import {
   FileOutlined,
   UserOutlined,
@@ -32,46 +32,46 @@ const DashboardPage = () => {
         
         // Thử lấy dữ liệu từ API
         try {
-          // Lấy dữ liệu về nhà tuyển dụng
-          const employerResponse = await axios.get(`http://localhost:5000/employers?userId=${user.id}`);
-          const employer = employerResponse.data[0];
-          
-          if (employer) {
-            // Lấy tin tuyển dụng của nhà tuyển dụng
-            // jobs.employerId luu theo users.id, khong phai employers.id
+          // Truoc day phai co ban ghi trong bang employers moi tai du lieu ->
+          // tai khoan chua co ho so cong ty thi dashboard trong tron.
+          // jobs.employerId luu theo users.id nen khong can bang employers.
+          {
             const jobsResponse = await axios.get(`http://localhost:5000/jobs?employerId=${user.id}`);
             const jobs = jobsResponse.data || [];
-            
+
             // Lấy đơn ứng tuyển cho các công việc của nhà tuyển dụng
-            const jobIds = jobs.map(job => job.id);
+            const jobIds = jobs.map(job => String(job.id));
             let applications = [];
-            
+
             if (jobIds.length > 0) {
               // Lấy tất cả đơn ứng tuyển
               const allApplicationsResponse = await axios.get(`http://localhost:5000/applications`);
               // Lọc ra các đơn ứng tuyển thuộc về công việc của nhà tuyển dụng
-              applications = allApplicationsResponse.data.filter(app => jobIds.includes(app.jobId)) || [];
+              applications = (allApplicationsResponse.data || [])
+                .filter(app => jobIds.includes(String(app.jobId)))
+                // Moi nhat len truoc de "gan day" dung nghia
+                .sort((a, b) => new Date(b.appliedAt || b.createdAt || 0) - new Date(a.appliedAt || a.createdAt || 0));
             }
-            
+
             // Lấy 5 đơn ứng tuyển gần đây nhất
             const recentApplications = await Promise.all(
               applications.slice(0, 5).map(async (app) => {
                 try {
                   // Lấy thông tin công việc
-                  const job = jobs.find(j => j.id === app.jobId) || {};
-                  
-                  // Lấy thông tin ứng viên
-                  const candidateResponse = await axios.get(`http://localhost:5000/candidates?id=${app.candidateId}`);
-                  const candidate = candidateResponse.data[0] || {};
-                  
-                  // Lấy thông tin user của ứng viên
-                  const userResponse = await axios.get(`http://localhost:5000/users?id=${candidate.userId}`);
-                  const userCandidate = userResponse.data[0] || {};
-                  
+                  const job = jobs.find(j => String(j.id) === String(app.jobId)) || {};
+
+                  // applications.candidateId luu users.id -> tim theo userId truoc, roi moi theo id
+                  let candidateResponse = await axios.get(`http://localhost:5000/candidates?userId=${app.candidateId}`);
+                  if (!candidateResponse.data?.length) {
+                    candidateResponse = await axios.get(`http://localhost:5000/candidates?id=${app.candidateId}`);
+                  }
+                  const candidate = candidateResponse.data?.[0] || {};
+                  const fullName = `${candidate.firstName || ''} ${candidate.lastName || ''}`.trim();
+
                   return {
                     id: app.id,
                     candidateId: app.candidateId,
-                    candidateName: `${candidate.firstName || ''} ${candidate.lastName || ''}`,
+                    candidateName: fullName || app.candidateName || 'Ứng viên',
                     jobId: app.jobId,
                     jobTitle: job.title || 'Không xác định',
                     appliedDate: app.appliedAt || app.createdAt,
@@ -97,8 +97,9 @@ const DashboardPage = () => {
               totalJobs: jobs.length,
               activeJobs: jobs.filter(job => job.status === 'active').length,
               totalApplications: applications.length,
-              newApplications: applications.filter(app => app.status === 'applied').length,
-              interviewsScheduled: applications.filter(app => app.status === 'interviewing').length,
+              // DB dung 'pending' cho don moi, khong co 'applied'
+              newApplications: applications.filter(app => app.status === 'pending' || app.status === 'applied').length,
+              interviewsScheduled: applications.filter(app => app.status === 'reviewing' || app.status === 'interviewing').length,
               hiredCandidates: applications.filter(app => app.status === 'hired').length
             });
             
@@ -106,32 +107,8 @@ const DashboardPage = () => {
           }
         } catch (error) {
           console.error('Error fetching data from API:', error);
-          // Fallback to mock data if API fails
-          setStats({
-            totalJobs: 5,
-            activeJobs: 3,
-            totalApplications: 12,
-            newApplications: 4,
-            interviewsScheduled: 2,
-            hiredCandidates: 1
-          });
-          
-          setRecentApplications([
-            {
-              id: 1,
-              candidateName: 'Nguyễn Văn A',
-              jobTitle: 'Frontend Developer',
-              appliedDate: new Date().toISOString(),
-              status: 'pending'
-            },
-            {
-              id: 2,
-              candidateName: 'Trần Thị B',
-              jobTitle: 'UX Designer',
-              appliedDate: new Date().toISOString(),
-              status: 'interviewing'
-            }
-          ]);
+          // Khong hien du lieu gia (truoc day hien "Nguyen Van A"...) khi loi server
+          message.error('Không tải được dữ liệu bảng điều khiển. Kiểm tra máy chủ dữ liệu (cổng 5000).');
         }
       } catch (error) {
         console.error('Error fetching dashboard data:', error);
@@ -142,6 +119,8 @@ const DashboardPage = () => {
 
     if (user && user.id) {
       fetchDashboardData();
+    } else {
+      setLoading(false);
     }
   }, [user]);
 
@@ -192,13 +171,13 @@ const DashboardPage = () => {
 
   const TILES = [
     { label: 'Tin tuyển dụng', value: stats.totalJobs, icon: <FileOutlined />,
-      hint: `${stats.activeJobs} tin đang hoạt động` },
+      hint: `${stats.activeJobs} tin đang hoạt động`, to: '/employer/jobs' },
     { label: 'Đơn ứng tuyển', value: stats.totalApplications, icon: <UserOutlined />,
-      hint: `${stats.newApplications} đơn mới chưa xem` },
+      hint: `${stats.newApplications} đơn mới chưa xem`, to: '/employer/applications' },
     { label: 'Đang đánh giá', value: stats.interviewsScheduled, icon: <ClockCircleOutlined />,
-      hint: 'Ứng viên ở vòng phỏng vấn / đánh giá' },
+      hint: 'Ứng viên ở vòng phỏng vấn / đánh giá', to: '/employer/applications' },
     { label: 'Đã tuyển', value: stats.hiredCandidates, icon: <CheckCircleOutlined />,
-      hint: 'Ứng viên đã nhận việc' },
+      hint: 'Ứng viên đã nhận việc', to: '/employer/applications' },
   ];
 
   return (
@@ -218,11 +197,11 @@ const DashboardPage = () => {
 
       <div className="stat-grid">
         {TILES.map((t) => (
-          <div className="stat-tile" key={t.label}>
+          <Link className="stat-tile" key={t.label} to={t.to}>
             <div className="stat-tile__label">{t.icon} {t.label}</div>
-            <div className="stat-tile__value">{t.value}</div>
+            <div className="stat-tile__value">{loading ? '…' : t.value}</div>
             <div className="stat-tile__hint">{t.hint}</div>
-          </div>
+          </Link>
         ))}
       </div>
 
