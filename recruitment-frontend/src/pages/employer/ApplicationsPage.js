@@ -145,12 +145,18 @@ const ApplicationsPage = () => {
       // Map applications with candidate names and job titles
       const mappedApplications = filteredApplications.map(app => {
         const candidate = candidatesData[app.candidateId] || { firstName: 'Unknown', lastName: 'Candidate' };
-        const job = employerJobs.find(j => j.id === app.jobId) || { title: `Vị trí #${app.jobId}` };
-        
+        // So sanh theo chuoi: id job co the la so (1) con jobId trong don la chuoi ("1")
+        // -> truoc day === khong khop nen hien "Vi tri #1", "Vi tri #2".
+        const job = employerJobs.find(j => String(j.id) === String(app.jobId));
+        const jobTitle = job?.title
+          || app.jobSnapshot?.title
+          || app.jobTitle
+          || 'Tin tuyển dụng không còn tồn tại';
+
         return {
           ...app,
-          candidateName: `${candidate.firstName || ''} ${candidate.lastName || ''}`.trim() || `Ứng viên #${app.candidateId}`,
-          jobTitle: job.title || `Vị trí #${app.jobId}`,
+          candidateName: `${candidate.firstName || ''} ${candidate.lastName || ''}`.trim() || app.fullName || 'Ứng viên',
+          jobTitle,
           appliedDate: app.appliedAt || app.createdAt,
           hasNotes: app.notes && app.notes.length > 0,
           recentActivity: app.updatedAt || app.appliedAt,

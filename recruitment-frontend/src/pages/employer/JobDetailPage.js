@@ -218,8 +218,8 @@ const JobDetailPage = () => {
       icon: <ExclamationCircleOutlined />,
       content:
         applications.length > 0
-          ? `Tin này đã có ${applications.length} đơn ứng tuyển. Dữ liệu sẽ bị xóa vĩnh viễn và không thể khôi phục.`
-          : 'Dữ liệu sẽ bị xóa vĩnh viễn và không thể khôi phục.',
+          ? `Tin này đã có ${applications.length} đơn ứng tuyển. Tin sẽ bị gỡ và không thể khôi phục; các đơn vẫn được giữ lại và ứng viên đang chờ kết quả sẽ nhận được thông báo.`
+          : 'Tin sẽ bị gỡ khỏi trang và không thể khôi phục.',
       okText: 'Xóa',
       okType: 'danger',
       cancelText: 'Hủy',

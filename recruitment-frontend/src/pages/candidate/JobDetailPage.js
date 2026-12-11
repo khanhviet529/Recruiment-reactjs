@@ -200,7 +200,7 @@ const JobDetailPage = () => {
         // Add to saved jobs
         await axios.post(`http://localhost:5000/savedJobs`, {
           candidateId: candidateId,
-          jobId: parseInt(id),
+          jobId: id, // id job la chuoi (vd "j001") - khong parseInt
           createdAt: new Date().toISOString(),
           updatedAt: new Date().toISOString()
         });
@@ -339,7 +339,7 @@ const JobDetailPage = () => {
       
       // Create application data with minimal information
       const applicationData = {
-        jobId: parseInt(id),
+        jobId: id, // id job la chuoi (vd "j001") - khong parseInt
         candidateId,
         appliedAt: new Date().toISOString(),
         status: 'pending',

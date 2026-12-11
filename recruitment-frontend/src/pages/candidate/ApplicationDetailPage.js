@@ -52,7 +52,7 @@ import {
 import moment from 'moment';
 import parse from 'html-react-parser';
 import ApplicationStatus from '../../components/candidate/Applications/ApplicationStatus';
-import { formatSalary } from '../../utils/formatters';
+import { formatSalary, formatLocation } from '../../utils/formatters';
 
 const { Title, Text, Paragraph } = Typography;
 const { TabPane } = Tabs;
@@ -106,15 +106,30 @@ const ApplicationDetailPage = () => {
       
       setApplication(appData);
       
-      // Get job details
-      const jobResponse = await axios.get(`http://localhost:5000/jobs/${appData.jobId}`);
-      if (!jobResponse.data) {
-        setError('Không tìm thấy thông tin công việc');
+      // Get job details. Tin co the da bi nha tuyen dung / admin xoa (404):
+      // khi do dung ban chup jobSnapshot ma server luu vao don luc xoa tin,
+      // de ung vien van xem duoc don cua minh thay vi bao loi ca trang.
+      let jobData = null;
+      try {
+        const jobResponse = await axios.get(`http://localhost:5000/jobs/${appData.jobId}`);
+        jobData = jobResponse.data || null;
+      } catch (err) {
+        if (err.response?.status !== 404) throw err;
+      }
+
+      if (!jobData) {
+        const snap = appData.jobSnapshot || {};
+        setJob({
+          ...snap,
+          title: snap.title || appData.jobTitle || 'Tin tuyển dụng không còn tồn tại',
+          _deleted: true
+        });
+        setEmployer(snap.companyName ? { companyName: snap.companyName } : null);
+        setSimilarJobs([]);
         setLoading(false);
         return;
       }
-      
-      const jobData = jobResponse.data;
+
       setJob(jobData);
       
       // Get employer details
@@ -443,15 +458,17 @@ const ApplicationDetailPage = () => {
     
     return (
       <Space direction="vertical" className="w-100">
-        {/* View Job button */}
-        <Button 
-          type="primary" 
-          icon={<EyeOutlined />} 
-          onClick={navigateToJobDetail}
-          block
-        >
-          Xem tin tuyển dụng
-        </Button>
+        {/* View Job button (an khi tin da bi go) */}
+        {!job?._deleted && (
+          <Button
+            type="primary"
+            icon={<EyeOutlined />}
+            onClick={navigateToJobDetail}
+            block
+          >
+            Xem tin tuyển dụng
+          </Button>
+        )}
         
         {/* View Resume button */}
         <Button 
@@ -495,8 +512,8 @@ const ApplicationDetailPage = () => {
           </Tooltip>
         )}
         
-        {/* Reapply buttons */}
-        {application && application.status === 'withdrawn' && (
+        {/* Reapply buttons (khong the nop lai vao tin da bi go) */}
+        {application && application.status === 'withdrawn' && !job?._deleted && (
           <>
             <Button 
               type="dashed" 
@@ -590,11 +607,45 @@ const ApplicationDetailPage = () => {
           </Col>
           <Col xs={24} md={18}>
             <Title level={3}>{job.title}</Title>
-            <Title level={5} type="secondary" style={{ marginTop: 0 }}>{employer?.companyName}</Title>
-            
+            <Title level={5} type="secondary" style={{ marginTop: 0 }}>{employer?.companyName || job.companyName}</Title>
+
+            {application.status === 'interviewing' && application.interview?.scheduledAt && (
+              <Alert
+                type="success"
+                showIcon
+                icon={<CalendarOutlined />}
+                className="mt-2"
+                message={`Lịch phỏng vấn: ${moment(application.interview.scheduledAt).format('HH:mm, dddd DD/MM/YYYY')}`}
+                description={
+                  <>
+                    <div>Hình thức: {application.interview.mode === 'online' ? 'Online' : 'Trực tiếp'}</div>
+                    {application.interview.location && (
+                      <div>
+                        {application.interview.mode === 'online' ? 'Link họp: ' : 'Địa điểm: '}
+                        {/^https?:\/\//i.test(application.interview.location)
+                          ? <a href={application.interview.location} target="_blank" rel="noopener noreferrer">{application.interview.location}</a>
+                          : application.interview.location}
+                      </div>
+                    )}
+                    <div style={{ marginTop: 4, color: 'var(--text-muted)' }}>Chi tiết đã được gửi qua email của bạn.</div>
+                  </>
+                }
+              />
+            )}
+
+            {job._deleted && (
+              <Alert
+                type="error"
+                showIcon
+                className="mt-2"
+                message="Tin tuyển dụng này đã bị gỡ"
+                description="Nhà tuyển dụng hoặc quản trị viên đã gỡ tin. Thông tin bên dưới là bản lưu tại thời điểm gỡ; đơn ứng tuyển của bạn vẫn được giữ để xem lại."
+              />
+            )}
+
             <Row gutter={[16, 8]} className="mt-3">
               <Col xs={24} sm={12} md={8}>
-                <Text><EnvironmentOutlined /> {job.location}</Text>
+                <Text><EnvironmentOutlined /> {formatLocation(job.location)}</Text>
               </Col>
               <Col xs={24} sm={12} md={8}>
                 <Text><DollarOutlined /> {formatSalary(job.salary)}</Text>
@@ -603,7 +654,7 @@ const ApplicationDetailPage = () => {
                 <Text><CalendarOutlined /> Nộp hồ sơ: {moment(application.appliedAt).format('DD/MM/YYYY')}</Text>
               </Col>
               <Col xs={24} sm={12} md={8}>
-                <Text><TeamOutlined /> {job.jobType}</Text>
+                <Text><TeamOutlined /> {job.jobType || 'Chưa cập nhật'}</Text>
               </Col>
               <Col xs={24} sm={12} md={8}>
                 <Text><FileDoneOutlined /> {job.workType || (job.isRemote ? 'Remote' : 'Tại văn phòng')}</Text>
@@ -618,7 +669,7 @@ const ApplicationDetailPage = () => {
                 message="Bạn đã rút hồ sơ ứng tuyển này" 
                 description={
                   <>
-                    {new Date(job.applicationDeadline) > new Date() ? 
+                    {!job._deleted && new Date(job.applicationDeadline) > new Date() ?
                       "Bạn vẫn có thể nộp lại hồ sơ ứng tuyển trước khi hết hạn nộp đơn." : 
                       "Thời hạn nộp đơn đã kết thúc. Bạn không thể nộp lại hồ sơ ứng tuyển cho vị trí này."}
                   </>
@@ -664,13 +715,15 @@ const ApplicationDetailPage = () => {
             
             <Divider />
             
-            <div className="text-center">
-              <Link to={`/jobs/${application.jobId}`}>
-                <Button type="primary" icon={<EyeOutlined />}>
-                  Xem chi tiết công việc
-                </Button>
-              </Link>
-            </div>
+            {!job._deleted && (
+              <div className="text-center">
+                <Link to={`/jobs/${application.jobId}`}>
+                  <Button type="primary" icon={<EyeOutlined />}>
+                    Xem chi tiết công việc
+                  </Button>
+                </Link>
+              </div>
+            )}
           </Card>
           
           <Card title="Hồ sơ ứng tuyển của bạn" className="mb-4">
@@ -865,7 +918,7 @@ const ApplicationDetailPage = () => {
               <Descriptions.Item label="Vị trí">{job.title}</Descriptions.Item>
               <Descriptions.Item label="Công ty">{employer?.companyName}</Descriptions.Item>
               <Descriptions.Item label="Hạn nộp hồ sơ">
-                {moment(job.applicationDeadline).format('DD/MM/YYYY')}
+                {job.applicationDeadline ? moment(job.applicationDeadline).format('DD/MM/YYYY') : '—'}
               </Descriptions.Item>
               <Descriptions.Item label="CV đã nộp">
                 {application.resume?.name || 'CV của bạn'}

@@ -6,12 +6,15 @@ import axios from 'axios';
 import { useNavigate } from 'react-router-dom';
 import moment from 'moment';
 import './NotificationBell.scss';
+import { getNotificationType } from '../utils/notificationTypes';
 
 const { Text } = Typography;
+const MAX_ITEMS = 6; // so thong bao hien trong o tha xuong
 
 const NotificationBell = () => {
   const { user } = useSelector((state) => state.auth);
   const [notifications, setNotifications] = useState([]);
+  const [unreadCount, setUnreadCount] = useState(0);
   const [loading, setLoading] = useState(false);
   const [visible, setVisible] = useState(false);
   const navigate = useNavigate();
@@ -42,10 +45,13 @@ const NotificationBell = () => {
         setLoading(true);
       }
       
-      const response = await axios.get(`http://localhost:5000/notifications?recipient=${user.id}&read=false&_sort=createdAt&_order=desc&_limit=5`);
-      
+      // Lay TAT CA thong bao chua doc de dem dung so tren chuong;
+      // truoc day dung _limit=5 nen chuong toi da chi hien 5.
+      const response = await axios.get(`http://localhost:5000/notifications?recipient=${user.id}&read=false&_sort=createdAt&_order=desc`);
+
       if (response.data) {
-        setNotifications(response.data);
+        setUnreadCount(response.data.length);
+        setNotifications(response.data.slice(0, MAX_ITEMS));
       }
     } catch (error) {
       console.error('Error fetching notifications:', error);
@@ -67,17 +73,15 @@ const NotificationBell = () => {
 
   const markAsRead = async (notification) => {
     try {
-      const updatedNotification = {
-        ...notification,
+      const now = new Date().toISOString();
+      await axios.patch(`http://localhost:5000/notifications/${notification.id}`, {
         read: true,
-        readAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString()
-      };
-      
-      await axios.put(`http://localhost:5000/notifications/${notification.id}`, updatedNotification);
-      
+        readAt: now,
+        updatedAt: now
+      });
+
       // Tải lại thông báo sau khi đánh dấu đã đọc
-      fetchNotifications();
+      fetchNotifications(false);
     } catch (error) {
       console.error('Error marking notification as read:', error);
     }
@@ -85,19 +89,14 @@ const NotificationBell = () => {
 
   const markAllAsRead = async () => {
     try {
-      // Tìm tất cả thông báo chưa đọc
-      const updatePromises = notifications.map(notification => {
-        const updatedNotification = {
-          ...notification,
-          read: true,
-          readAt: new Date().toISOString(),
-          updatedAt: new Date().toISOString()
-        };
-        
-        return axios.put(`http://localhost:5000/notifications/${notification.id}`, updatedNotification);
-      });
-      
-      await Promise.all(updatePromises);
+      // Lay het thong bao chua doc (khong chi nhung cai dang hien) roi danh dau
+      const now = new Date().toISOString();
+      const { data: unread = [] } = await axios.get(
+        `http://localhost:5000/notifications?recipient=${user.id}&read=false`
+      );
+      await Promise.all(unread.map(n =>
+        axios.patch(`http://localhost:5000/notifications/${n.id}`, { read: true, readAt: now, updatedAt: now })
+      ));
       
       // Tải lại thông báo sau khi đánh dấu tất cả đã đọc
       fetchNotifications();
@@ -114,29 +113,21 @@ const NotificationBell = () => {
     setVisible(false);
     
     // Chuyển hướng đến đường dẫn trong thông báo
-    navigate(notification.link);
+    if (notification.link) navigate(notification.link);
   };
 
   const getNotificationIcon = (type) => {
-    switch (type) {
-      case 'application_status_changed':
-        return <Avatar style={{ backgroundColor: '#4f46e5' }} icon={<BellOutlined />} />;
-      case 'application_received':
-        return <Avatar style={{ backgroundColor: '#059669' }} icon={<BellOutlined />} />;
-      case 'interview_scheduled':
-        return <Avatar style={{ backgroundColor: '#6366f1' }} icon={<BellOutlined />} />;
-      case 'new_message':
-        return <Avatar style={{ backgroundColor: '#eb2f96' }} icon={<BellOutlined />} />;
-      default:
-        return <Avatar icon={<BellOutlined />} />;
-    }
+    const cfg = getNotificationType(type);
+    return <Avatar style={{ backgroundColor: cfg.color }} icon={cfg.icon} />;
   };
 
   const notificationMenu = (
     <div className="notif-panel">
-      <div style={{ padding: '10px 16px', display: 'flex', justifyContent: 'space-between', borderBottom: '1px solid var(--border)' }}>
-        <Text strong>Thông báo ({notifications.length})</Text>
-        {notifications.length > 0 && (
+      <div style={{ padding: '10px 16px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid var(--border)' }}>
+        <Text strong>
+          Thông báo{unreadCount > 0 ? ` · ${unreadCount} chưa đọc` : ''}
+        </Text>
+        {unreadCount > 0 && (
           <Button 
             type="link" 
             size="small" 
@@ -175,7 +166,7 @@ const NotificationBell = () => {
                       <div>
                         <div style={{ fontSize: '13px' }}>{item.message}</div>
                         <div style={{ fontSize: '12px', color: '#64748b', marginTop: 4 }}>
-                          {moment(item.createdAt).fromNow()}
+                          {getNotificationType(item.type).label} · {moment(item.createdAt).fromNow()}
                         </div>
                       </div>
                     }
@@ -186,20 +177,22 @@ const NotificationBell = () => {
           ) : (
             <Empty
               image={Empty.PRESENTED_IMAGE_SIMPLE}
-              description="Không có thông báo mới"
+              description="Bạn đã đọc hết thông báo"
               style={{ padding: '20px 0' }}
             />
           )}
-          
+
           <div style={{ padding: '10px 16px', textAlign: 'center', borderTop: '1px solid var(--border)' }}>
-            <Button 
-              type="link" 
+            <Button
+              type="link"
               onClick={() => {
                 setVisible(false);
                 navigate('/notifications');
               }}
             >
-              Xem tất cả
+              {unreadCount > notifications.length
+                ? `Xem tất cả (còn ${unreadCount - notifications.length} chưa đọc)`
+                : 'Xem tất cả thông báo'}
             </Button>
           </div>
         </>
@@ -209,13 +202,13 @@ const NotificationBell = () => {
 
   return (
     <Dropdown
-      overlay={notificationMenu}
+      dropdownRender={() => notificationMenu}
       trigger={['click']}
       open={visible}
       onOpenChange={handleVisibleChange}
       placement="bottomRight"
     >
-      <Badge count={notifications.length} overflowCount={99}>
+      <Badge count={unreadCount} overflowCount={99}>
         <Button
           type="text"
           shape="circle"

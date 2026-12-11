@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useSelector } from 'react-redux';
 import axios from 'axios';
-import { Table, Tag, Button, Card, Input, DatePicker, Select, Space, message, Empty, Modal } from 'antd';
+import { Table, Tag, Button, Card, Input, DatePicker, Select, Space, message, Empty, Modal, Tooltip, Typography } from 'antd';
 import { 
   EyeOutlined, 
   ClockCircleOutlined, 
@@ -12,6 +12,9 @@ import {
 } from '@ant-design/icons';
 import { Link } from 'react-router-dom';
 import moment from 'moment';
+import { formatSalary, formatLocation } from '../../utils/formatters';
+
+const { Text } = Typography;
 
 const { RangePicker } = DatePicker;
 const { Option } = Select;
@@ -55,64 +58,62 @@ const ApplicationsPage = () => {
       const response = await axios.get(`http://localhost:5000/applications?candidateId=${candidateId}`);
       
       if (response.data && response.data.length > 0) {
-        // Collect all job IDs to fetch job details
-        const jobIds = [...new Set(response.data.map(app => app.jobId))];
+        // Collect all job IDs to fetch job details (bo qua jobId hong: null/NaN)
+        const isValidId = (v) => v !== null && v !== undefined && v !== '' && String(v) !== 'NaN';
+        const jobIds = [...new Set(response.data.map(app => app.jobId).filter(isValidId).map(String))];
         const jobsData = {};
-        
+
         // Fetch job details for each application
         await Promise.all(jobIds.map(async (jobId) => {
           try {
             const jobResponse = await axios.get(`http://localhost:5000/jobs/${jobId}`);
-            console.log(`Job ${jobId} data:`, jobResponse.data);
-            
-            if (jobResponse.data) {
-              // Also fetch employer info
-              const employerResponse = await axios.get(`http://localhost:5000/employers?userId=${jobResponse.data.employerId}`);
-              console.log(`Employer data for job ${jobId}:`, employerResponse.data);
-              
-              // Fix: Handle array response properly
-              let employerName = 'Unknown';
-              let employerLogo = null;
-              
-              if (employerResponse.data && employerResponse.data.length > 0) {
-                const employer = employerResponse.data[0];
-                employerName = employer.companyName || 'Unknown';
-                employerLogo = employer.logo || null;
-                console.log(`Employer name for job ${jobId}:`, employerName);
-              } else {
-                console.log(`No employer data found for job ${jobId}, employerId: ${jobResponse.data.employerId}`);
-              }
-              
-              jobsData[jobId] = {
-                ...jobResponse.data,
-                employerName: employerName,
-                employerLogo: employerLogo
-              };
+            const job = jobResponse.data;
+            if (!job) return;
+
+            // Ten cong ty: uu tien bang employers, roi den companyName luu trong tin
+            let employer = null;
+            try {
+              const employerResponse = await axios.get(`http://localhost:5000/employers?userId=${job.employerId}`);
+              employer = employerResponse.data?.[0] || null;
+            } catch (e) {
+              employer = null;
             }
+
+            jobsData[jobId] = {
+              ...job,
+              employerName: employer?.companyName || job.companyName || '',
+              employerLogo: employer?.logo || job.companyLogo || null
+            };
           } catch (err) {
-            console.error(`Error fetching job ${jobId}:`, err);
-            jobsData[jobId] = { title: `Job #${jobId}`, location: 'Unknown', employerName: 'Unknown' };
+            // 404 = tin da bi xoa -> dung ban chup jobSnapshot trong don (ben duoi)
+            if (err.response?.status !== 404) {
+              console.error(`Error fetching job ${jobId}:`, err);
+            }
           }
         }));
-        
+
         setJobData(jobsData);
-        
+
         // Format the applications with job data
-        const formattedApplications = response.data.map(app => ({
-          id: app.id,
-          jobId: app.jobId,
-          jobTitle: jobsData[app.jobId]?.title || `Job #${app.jobId}`,
-          companyName: jobsData[app.jobId]?.employerName || 'Unknown Company',
-          companyLogo: jobsData[app.jobId]?.employerLogo || null,
-          location: jobsData[app.jobId]?.location || 'Unknown',
-          appliedDate: app.appliedAt || new Date().toISOString(),
-          status: app.status || 'pending',
-          salary: jobsData[app.jobId]?.salary ? 
-            (jobsData[app.jobId].salary.isHidden ? 
-              'Thương lượng' : 
-              `${jobsData[app.jobId].salary.min} - ${jobsData[app.jobId].salary.max} ${jobsData[app.jobId].salary.currency}`) : 
-            'N/A'
-        }));
+        const formattedApplications = response.data.map(app => {
+          const live = isValidId(app.jobId) ? jobsData[String(app.jobId)] : null;
+          // Tin con -> lay tu tin; tin da go -> lay tu ban chup server luu khi xoa
+          const job = live || app.jobSnapshot || {};
+          const jobDeleted = !live;
+
+          return {
+            id: app.id,
+            jobId: app.jobId,
+            jobDeleted,
+            jobTitle: job.title || app.jobTitle || 'Tin tuyển dụng không còn tồn tại',
+            companyName: (live ? live.employerName : job.companyName) || app.companyName || '—',
+            companyLogo: live?.employerLogo || null,
+            location: formatLocation(job.location, '—'),
+            appliedDate: app.appliedAt || app.createdAt,
+            status: app.status || 'pending',
+            salary: formatSalary(job.salary)
+          };
+        });
         
         // Apply filters
         let filteredData = [...formattedApplications];
@@ -249,7 +250,17 @@ const ApplicationsPage = () => {
       dataIndex: 'jobTitle',
       key: 'jobTitle',
       render: (text, record) => (
-        <Link to={`/jobs/${record.jobId}`}>{text}</Link>
+        record.jobDeleted ? (
+          // Tin da bi go: khong cho bam (trang /jobs/:id se 404)
+          <Space size={6} wrap>
+            <Text type="secondary">{text}</Text>
+            <Tooltip title="Nhà tuyển dụng hoặc quản trị viên đã gỡ tin này. Đơn của bạn vẫn được lưu.">
+              <Tag color="red">Tin đã gỡ</Tag>
+            </Tooltip>
+          </Space>
+        ) : (
+          <Link to={`/jobs/${record.jobId}`}>{text}</Link>
+        )
       ),
     },
     {

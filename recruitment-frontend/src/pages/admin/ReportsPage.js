@@ -463,7 +463,7 @@ const ReportsPage = () => {
         
         // Calculate hiring rate
         const jobsWithHiredApplicants = employerJobs.filter(job => {
-          const jobApplications = applications.filter(app => app.jobId === job.id);
+          const jobApplications = applications.filter(app => String(app.jobId) === String(job.id));
           return jobApplications.some(app => app.status === 'offered');
         }).length;
         
@@ -477,7 +477,7 @@ const ReportsPage = () => {
         
         employerJobs.forEach(job => {
           const hiredApplication = applications.find(app => 
-            app.jobId === job.id && app.status === 'offered'
+            String(app.jobId) === String(job.id) && app.status === 'offered'
           );
           
           if (hiredApplication) {
@@ -508,7 +508,7 @@ const ReportsPage = () => {
       
       // Process top jobs by applications
       const jobWithApplications = jobs.map(job => {
-        const jobApplications = applications.filter(app => app.jobId === job.id);
+        const jobApplications = applications.filter(app => String(app.jobId) === String(job.id));
         const applicationCount = jobApplications.length;
         const employer = employers.find(emp => emp.id === job.employerId);
         const jobCategory = categories.find(cat => job.categories?.includes(cat.id));
@@ -595,14 +595,14 @@ const ReportsPage = () => {
       
       // Calculate time-to-fill metrics
       const jobsWithHires = jobs.filter(job => {
-        return applications.some(app => app.jobId === job.id && app.status === 'offered');
+        return applications.some(app => String(app.jobId) === String(job.id) && app.status === 'offered');
       });
       
       let totalDaysToFill = 0;
       
       jobsWithHires.forEach(job => {
         const hiredApplication = applications.find(app => 
-          app.jobId === job.id && app.status === 'offered'
+          String(app.jobId) === String(job.id) && app.status === 'offered'
         );
         
         if (hiredApplication) {
@@ -626,7 +626,7 @@ const ReportsPage = () => {
         const categoryName = category ? category.name : 'Khác';
         
         const hiredApplication = applications.find(app => 
-          app.jobId === job.id && app.status === 'offered'
+          String(app.jobId) === String(job.id) && app.status === 'offered'
         );
         
         if (hiredApplication) {
@@ -866,7 +866,7 @@ const ReportsPage = () => {
         
         recruiterJobs.forEach(job => {
           const hiredApplication = recruiterApplications.find(app => 
-            app.jobId === job.id && app.status === 'offered'
+            String(app.jobId) === String(job.id) && app.status === 'offered'
           );
           
           if (hiredApplication) {

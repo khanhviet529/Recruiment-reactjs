@@ -189,7 +189,7 @@ const AdminDashboardPage = () => {
       
       recentApplications.forEach(app => {
         const candidate = allUsers.find(user => user.id === app.candidateId);
-        const job = jobs.find(job => job.id === app.jobId);
+        const job = jobs.find(job => String(job.id) === String(app.jobId));
         
         activities.push({
           id: `app-${app.id}`,

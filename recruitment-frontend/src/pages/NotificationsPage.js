@@ -12,19 +12,15 @@ import {
   Spin, 
   Tag, 
   Popconfirm, 
-  message, 
-  Tooltip
+  message,
+  Tooltip,
+  Avatar
 } from 'antd';
+import { getNotificationType } from '../utils/notificationTypes';
 import { 
   BellOutlined, 
-  CheckCircleOutlined, 
-  ClockCircleOutlined, 
   DeleteOutlined, 
-  ExclamationCircleOutlined, 
-  FileTextOutlined, 
-  MessageOutlined, 
   EyeOutlined, 
-  EyeInvisibleOutlined, 
   ClearOutlined
 } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
@@ -69,25 +65,24 @@ const NotificationsPage = () => {
     }
   };
 
-  const markAsRead = async (notification) => {
+  // silent: khi bam vao thong bao de mo link thi khong can hien toast
+  const markAsRead = async (notification, silent = false) => {
     if (notification.read) return; // Đã đọc rồi thì không cần cập nhật
-    
+
     try {
-      const updatedNotification = {
-        ...notification,
+      const now = new Date().toISOString();
+      await axios.patch(`http://localhost:5000/notifications/${notification.id}`, {
         read: true,
-        readAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString()
-      };
-      
-      await axios.put(`http://localhost:5000/notifications/${notification.id}`, updatedNotification);
-      
+        readAt: now,
+        updatedAt: now
+      });
+
       // Cập nhật danh sách thông báo
-      setNotifications(notifications.map(n => 
-        n.id === notification.id ? updatedNotification : n
+      setNotifications(prev => prev.map(n =>
+        n.id === notification.id ? { ...n, read: true, readAt: now, updatedAt: now } : n
       ));
-      
-      message.success('Đã đánh dấu đã đọc');
+
+      if (!silent) message.success('Đã đánh dấu đã đọc');
     } catch (error) {
       console.error('Error marking notification as read:', error);
       message.error('Không thể đánh dấu đã đọc');
@@ -105,16 +100,10 @@ const NotificationsPage = () => {
       }
       
       // Cập nhật từng thông báo
-      const updatePromises = unreadNotifications.map(notification => {
-        const updatedNotification = {
-          ...notification,
-          read: true,
-          readAt: new Date().toISOString(),
-          updatedAt: new Date().toISOString()
-        };
-        
-        return axios.put(`http://localhost:5000/notifications/${notification.id}`, updatedNotification);
-      });
+      const now = new Date().toISOString();
+      const updatePromises = unreadNotifications.map(notification =>
+        axios.patch(`http://localhost:5000/notifications/${notification.id}`, { read: true, readAt: now, updatedAt: now })
+      );
       
       await Promise.all(updatePromises);
       
@@ -166,11 +155,11 @@ const NotificationsPage = () => {
   const handleNavigate = (notification) => {
     // Đánh dấu thông báo là đã đọc
     if (!notification.read) {
-      markAsRead(notification);
+      markAsRead(notification, true);
     }
-    
+
     // Chuyển hướng đến link
-    navigate(notification.link);
+    if (notification.link) navigate(notification.link);
   };
 
   const filterNotifications = () => {
@@ -186,59 +175,13 @@ const NotificationsPage = () => {
   };
 
   const getNotificationIcon = (type) => {
-    switch (type) {
-      case 'application_status_changed':
-        return <Badge status="processing" />;
-      case 'application_received':
-        return <Badge status="success" />;
-      case 'interview_scheduled':
-        return <ClockCircleOutlined style={{ color: '#4f46e5' }} />;
-      case 'new_message':
-        return <MessageOutlined style={{ color: '#6366f1' }} />;
-      case 'new_job_posting':
-        return <FileTextOutlined style={{ color: '#059669' }} />;
-      case 'job_recommendation':
-        return <CheckCircleOutlined style={{ color: '#d97706' }} />;
-      default:
-        return <BellOutlined />;
-    }
+    const cfg = getNotificationType(type);
+    return <Avatar style={{ backgroundColor: cfg.color }} icon={cfg.icon} />;
   };
 
   const getNotificationTypeTag = (type) => {
-    let color;
-    let text;
-    
-    switch (type) {
-      case 'application_status_changed':
-        color = 'blue';
-        text = 'Cập nhật trạng thái';
-        break;
-      case 'application_received':
-        color = 'green';
-        text = 'Đơn ứng tuyển mới';
-        break;
-      case 'interview_scheduled':
-        color = 'purple';
-        text = 'Lịch phỏng vấn';
-        break;
-      case 'new_message':
-        color = 'magenta';
-        text = 'Tin nhắn mới';
-        break;
-      case 'new_job_posting':
-        color = 'cyan';
-        text = 'Tin tuyển dụng mới';
-        break;
-      case 'job_recommendation':
-        color = 'orange';
-        text = 'Gợi ý công việc';
-        break;
-      default:
-        color = 'default';
-        text = 'Thông báo';
-    }
-    
-    return <Tag color={color}>{text}</Tag>;
+    const cfg = getNotificationType(type);
+    return <Tag color={cfg.tag}>{cfg.label}</Tag>;
   };
 
   const getNotificationTabs = () => {

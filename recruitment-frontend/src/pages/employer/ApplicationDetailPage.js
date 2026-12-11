@@ -23,7 +23,9 @@ import {
   Tabs,
   List,
   Avatar,
-  Badge
+  Badge,
+  DatePicker,
+  Select
 } from 'antd';
 import {
   ClockCircleOutlined,
@@ -209,10 +211,12 @@ const ApplicationDetailPage = () => {
     );
   };
 
-  const updateApplicationStatus = async (status) => {
+  // extra: truong bo sung luu vao don, vd { interview: {...} } khi moi phong van
+  const updateApplicationStatus = async (status, extra = {}) => {
     try {
       setProcessingAction(true);
       const now = new Date().toISOString();
+      const statusChanged = status !== application.status;
       
       // Create stage number based on status
       const stageMapping = {
@@ -229,17 +233,21 @@ const ApplicationDetailPage = () => {
       
       const updatedApplication = {
         ...application,
+        ...extra,
         status,
         currentStage: typeof stageNumber === 'number' ? stageNumber : application.currentStage,
-        stageHistory: [
-          ...(application.stageHistory || []),
-          {
-            stage: stageNumber,
-            enteredAt: now,
-            exitedAt: null,
-            notes: `Trạng thái được thay đổi thành "${status}" bởi nhà tuyển dụng`
-          }
-        ],
+        // Chi ghi lich su khi trang thai thuc su doi (doi lich phong van thi khong)
+        stageHistory: statusChanged
+          ? [
+              ...(application.stageHistory || []),
+              {
+                stage: stageNumber,
+                enteredAt: now,
+                exitedAt: null,
+                notes: `Trạng thái được thay đổi thành "${status}" bởi nhà tuyển dụng`
+              }
+            ]
+          : (application.stageHistory || []),
         updatedAt: now
       };
       
@@ -279,19 +287,47 @@ const ApplicationDetailPage = () => {
       ? `Kính gửi ${candidateName},\n\nChúng tôi vui mừng thông báo rằng hồ sơ của bạn đã được chọn cho vị trí ${job?.title}. Chúng tôi muốn mời bạn tham gia buổi phỏng vấn để thảo luận thêm về vị trí này.\n\nThời gian: [Thời gian phỏng vấn]\nĐịa điểm: [Địa điểm phỏng vấn]\nHình thức: [Trực tiếp/Online]\n\nVui lòng xác nhận sự tham dự của bạn bằng cách trả lời email này.\n\nTrân trọng,\n${employerName}\n${companyName}`
       : `Kính gửi ${candidateName},\n\nCảm ơn bạn đã quan tâm đến vị trí ${job?.title}.\n\nSau khi xem xét kỹ lưỡng hồ sơ của bạn, chúng tôi rất tiếc phải thông báo rằng chúng tôi đã quyết định tiếp tục với các ứng viên khác phù hợp hơn với yêu cầu hiện tại của chúng tôi.\n\nChúng tôi đánh giá cao sự quan tâm của bạn và khuyến khích bạn theo dõi các cơ hội tuyển dụng khác từ công ty chúng tôi trong tương lai.\n\nChúc bạn thành công trong sự nghiệp.\n\nTrân trọng,\n${employerName}\n${companyName}`;
     
+    emailForm.resetFields();
     emailForm.setFieldsValue({
       to: candidate?.email,
       subject,
-      body: content
+      body: content,
+      interviewMode: application?.interview?.mode || 'offline',
+      interviewLocation: application?.interview?.location || '',
+      interviewTime: undefined
     });
     
     setEmailModalVisible(true);
   };
 
-  const handleSendEmail = async (values) => {
+  const handleSendEmail = async (rawValues) => {
+    // Moi phong van: dien lich vao email + luu vao don (server se gui thong bao
+    // "Lich phong van" cho ung vien kem day du thoi gian / dia diem).
+    let values = rawValues;
+    let statusExtra = {};
+    if (emailType === 'offer' && rawValues.interviewTime) {
+      const when = rawValues.interviewTime;
+      const modeText = rawValues.interviewMode === 'online' ? 'Online' : 'Trực tiếp';
+      values = {
+        ...rawValues,
+        body: (rawValues.body || '')
+          .replace('[Thời gian phỏng vấn]', when.format('HH:mm, DD/MM/YYYY'))
+          .replace('[Địa điểm phỏng vấn]', rawValues.interviewLocation || '')
+          .replace('[Trực tiếp/Online]', modeText)
+      };
+      statusExtra = {
+        interview: {
+          scheduledAt: when.toISOString(),
+          mode: rawValues.interviewMode,
+          location: rawValues.interviewLocation,
+          updatedAt: new Date().toISOString()
+        }
+      };
+    }
+
     try {
       setProcessingAction(true);
-      
+
       // Show loading message
       const loadingMessage = message.loading('Đang gửi email...', 0);
       
@@ -344,7 +380,7 @@ const ApplicationDetailPage = () => {
         
         // Update application status based on email type
         if (emailType === 'offer') {
-          updateApplicationStatus('interviewing');
+          updateApplicationStatus('interviewing', statusExtra);
         } else if (emailType === 'reject') {
           updateApplicationStatus('rejected');
         }
@@ -363,7 +399,7 @@ const ApplicationDetailPage = () => {
           
           // Update application status based on email type
           if (emailType === 'offer') {
-            updateApplicationStatus('interviewing');
+            updateApplicationStatus('interviewing', statusExtra);
           } else if (emailType === 'reject') {
             updateApplicationStatus('rejected');
           }
@@ -540,8 +576,16 @@ const ApplicationDetailPage = () => {
       );
     } else if (application.status === 'interviewing') {
       actions.push(
-        <Button 
-          key="offer" 
+        <Button
+          key="reschedule"
+          icon={<ClockCircleOutlined />}
+          onClick={() => showEmailModal('offer')}
+          disabled={processingAction}
+        >
+          {application.interview?.scheduledAt ? 'Đổi lịch phỏng vấn' : 'Gửi lịch phỏng vấn'}
+        </Button>,
+        <Button
+          key="offer"
           type="primary" 
           onClick={() => showConfirmModal('offered')}
           disabled={processingAction}
@@ -678,6 +722,17 @@ const ApplicationDetailPage = () => {
             type="warning"
             showIcon
             className="mt-3"
+          />
+        )}
+
+        {application.status === 'interviewing' && application.interview?.scheduledAt && (
+          <Alert
+            type="info"
+            showIcon
+            icon={<ClockCircleOutlined />}
+            className="mt-3"
+            message={`Lịch phỏng vấn: ${moment(application.interview.scheduledAt).format('HH:mm, DD/MM/YYYY')}`}
+            description={`${application.interview.mode === 'online' ? 'Online' : 'Trực tiếp'} · ${application.interview.location || ''}`}
           />
         )}
       </Card>
@@ -820,6 +875,43 @@ const ApplicationDetailPage = () => {
           <Form.Item name="to" label="Người nhận">
             <Input readOnly />
           </Form.Item>
+          {emailType === 'offer' && (
+            <Row gutter={12}>
+              <Col xs={24} md={9}>
+                <Form.Item
+                  name="interviewTime"
+                  label="Thời gian phỏng vấn"
+                  rules={[{ required: true, message: 'Chọn thời gian phỏng vấn' }]}
+                >
+                  <DatePicker
+                    showTime={{ format: 'HH:mm', minuteStep: 15 }}
+                    format="HH:mm DD/MM/YYYY"
+                    style={{ width: '100%' }}
+                    disabledDate={(d) => d && d.valueOf() < Date.now() - 24 * 60 * 60 * 1000}
+                  />
+                </Form.Item>
+              </Col>
+              <Col xs={24} md={6}>
+                <Form.Item name="interviewMode" label="Hình thức">
+                  <Select
+                    options={[
+                      { value: 'offline', label: 'Trực tiếp' },
+                      { value: 'online', label: 'Online' }
+                    ]}
+                  />
+                </Form.Item>
+              </Col>
+              <Col xs={24} md={9}>
+                <Form.Item
+                  name="interviewLocation"
+                  label="Địa điểm / link họp"
+                  rules={[{ required: true, message: 'Nhập địa điểm hoặc link họp' }]}
+                >
+                  <Input placeholder="VD: Tầng 5, 12 Duy Tân / meet.google.com/..." />
+                </Form.Item>
+              </Col>
+            </Row>
+          )}
           <Form.Item 
             name="subject" 
             label="Tiêu đề"

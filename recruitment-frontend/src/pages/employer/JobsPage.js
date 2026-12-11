@@ -90,7 +90,7 @@ const JobsPage = () => {
     confirm({
       title: 'Bạn có chắc chắn muốn xóa tin tuyển dụng này?',
       icon: <ExclamationCircleOutlined />,
-      content: 'Dữ liệu sẽ bị xóa vĩnh viễn và không thể khôi phục.',
+      content: 'Tin sẽ bị gỡ khỏi trang và không thể khôi phục. Đơn ứng tuyển của ứng viên vẫn được giữ lại và họ sẽ nhận được thông báo.',
       okText: 'Xóa',
       okType: 'danger',
       cancelText: 'Hủy',

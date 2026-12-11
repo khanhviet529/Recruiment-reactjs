@@ -1,3 +1,16 @@
+/**
+ * Địa điểm có thể là chuỗi ("Hà Nội") hoặc object { address, city, country }.
+ */
+export const formatLocation = (location, fallback = 'Chưa cập nhật') => {
+  if (!location) return fallback;
+  if (typeof location === 'string') return location.trim() || fallback;
+  if (typeof location === 'object') {
+    const text = [location.address, location.city, location.country].filter(Boolean).join(', ');
+    return text || fallback;
+  }
+  return fallback;
+};
+
 const PERIOD_LABELS = {
   hourly: 'giờ',
   daily: 'ngày',

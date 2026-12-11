@@ -83,7 +83,7 @@ export const SavedJobsProvider = ({ children }) => {
       // Save to API
       await axios.post('http://localhost:5000/savedJobs', {
         candidateId: candidateId,
-        jobId: parseInt(jobId),
+        jobId, // id job la chuoi (vd "j001") - khong parseInt
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString()
       });

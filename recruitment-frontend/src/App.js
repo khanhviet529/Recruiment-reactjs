@@ -4,6 +4,8 @@ import { Provider } from 'react-redux';
 import { ToastContainer } from 'react-toastify';
 import { ConfigProvider } from 'antd';
 import viVN from 'antd/locale/vi_VN';
+import moment from 'moment';
+import 'moment/locale/vi';
 
 import 'react-toastify/dist/ReactToastify.css';
 import 'bootstrap/dist/css/bootstrap.min.css';
@@ -17,6 +19,9 @@ import AppRoutes from './routes/AppRoutes';
 import { SavedJobsProvider } from './context/SavedJobsContext';
 import antdTheme from './theme/antdTheme';
 import authService from './services/authService';
+
+// "2 months ago" -> "2 tháng trước" cho moment().fromNow() trên toàn app
+moment.locale('vi');
 
 function App() {
   useEffect(() => {

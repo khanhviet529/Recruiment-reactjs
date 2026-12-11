@@ -146,13 +146,16 @@ const DashboardPage = () => {
       dataIndex: 'status',
       key: 'status',
       render: (status) => {
+        // Ten mau phai la class Bootstrap that (text-primary, text-danger...);
+        // truoc day dung 'processing' / 'error' nen khong co mau.
         const statusConfig = {
           'pending': { color: 'warning', text: 'Chờ xử lý' },
-          'reviewing': { color: 'processing', text: 'Đang xem xét' },
+          'reviewing': { color: 'primary', text: 'Đang xem xét' },
           'interviewing': { color: 'info', text: 'Phỏng vấn' },
           'offered': { color: 'success', text: 'Đã đề nghị' },
           'hired': { color: 'success', text: 'Đã tuyển' },
-          'rejected': { color: 'error', text: 'Từ chối' }
+          'rejected': { color: 'danger', text: 'Từ chối' },
+          'withdrawn': { color: 'secondary', text: 'Ứng viên đã rút' }
         };
         const config = statusConfig[status] || { color: 'default', text: status };
         return <span className={`text-${config.color}`}>{config.text}</span>;
@@ -207,8 +210,15 @@ const DashboardPage = () => {
 
       <div className="panel">
         <div className="panel__head">
-          <h2 className="panel__title">Đơn ứng tuyển gần đây</h2>
-          <Link to="/employer/applications">Xem tất cả</Link>
+          <h2 className="panel__title">
+            Đơn ứng tuyển gần đây
+            {!loading && stats.totalApplications > recentApplications.length && (
+              <span style={{ fontWeight: 400, fontSize: 13, color: 'var(--text-muted)', marginLeft: 8 }}>
+                ({recentApplications.length} mới nhất / {stats.totalApplications} đơn)
+              </span>
+            )}
+          </h2>
+          <Link to="/employer/applications">Xem tất cả {stats.totalApplications > 0 ? `(${stats.totalApplications})` : ''}</Link>
         </div>
         <div className="table-wrap">
           <Table
