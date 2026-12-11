@@ -15,12 +15,33 @@ import {
 import moment from 'moment';
 import ReactQuill from 'react-quill';
 import 'react-quill/dist/quill.snow.css';
+import { isRichTextEmpty } from '../../components/common/RichText';
 import '../../styles/NewJobPage.scss';
 
 const { TextArea } = Input;
 const { Option } = Select;
 const { TabPane } = Tabs;
 const { Text } = Typography;
+
+// O soan thao ReactQuill bo trong van co gia tri "<p><br></p>" -> rule
+// `required` mac dinh khong bat duoc. Kiem tra theo noi dung chu that.
+const richTextRequired = (msg) => (_, value) =>
+  isRichTextEmpty(value) ? Promise.reject(new Error(msg)) : Promise.resolve();
+
+// Truong nao nam o tab nao: khi thieu truong bat buoc thi chuyen den dung tab
+const FIELD_TAB = {
+  title: 'general', shortDescription: 'general', description: 'general',
+  positions: 'general', deadline: 'general', status: 'general', pauseReason: 'general',
+  requirements: 'details', benefits: 'details',
+  categories: 'skills', industryIds: 'skills', experienceLevelId: 'skills',
+  minExperienceYears: 'skills', educationLevelId: 'skills',
+  locationId: 'location', workType: 'location', jobTypeId: 'location',
+  salaryMin: 'salary', salaryMax: 'salary', salaryCurrency: 'salary', salaryPeriod: 'salary',
+};
+const TAB_LABEL = {
+  general: 'Thông tin cơ bản', details: 'Yêu cầu & Phúc lợi', skills: 'Kỹ năng & Chuyên môn',
+  location: 'Địa điểm & Hình thức', salary: 'Lương & Quyền lợi', questions: 'Câu hỏi ứng tuyển',
+};
 
 const NewJobPage = () => {
   const { user } = useSelector((state) => state.auth);
@@ -91,14 +112,9 @@ const NewJobPage = () => {
   useEffect(() => {
     fetchOptions();
     
-    // Set initial tags based on the example data
-    setSelectedTags(["Remote", "Full Stack", "JavaScript", "React", "Node.js"]);
     
-    // Set initial skills based on the example data
-    setSelectedSkills(["JavaScript", "TypeScript", "React", "Node.js", "MongoDB", "AWS"]);
     
-    // Set initial categories
-    setSelectedCategories(["1", "2", "7"]); // Assuming these IDs map to the given categories
+    // Danh muc lay tu form (values.categories) -> khong gan san gia tri an
   }, []);
 
   const fetchOptions = async () => {
@@ -127,26 +143,44 @@ const NewJobPage = () => {
     }
   };
 
+  // Thieu truong bat buoc: KHONG phai loi he thong -> canh bao ro rang,
+  // chuyen den tab chua truong dau tien bi thieu va cuon toi do.
+  const onFinishFailed = ({ errorFields = [] }) => {
+    if (errorFields.length === 0) return;
+    const firstField = errorFields[0].name[0];
+    const tab = FIELD_TAB[firstField];
+    if (tab && tab !== activeTab) setActiveTab(tab);
+
+    const tabsWithErrors = [...new Set(errorFields.map(e => FIELD_TAB[e.name[0]]).filter(Boolean))];
+    message.warning({
+      content: `Còn ${errorFields.length} trường bắt buộc chưa điền`
+        + (tabsWithErrors.length ? ` ở tab: ${tabsWithErrors.map(t => TAB_LABEL[t]).join(', ')}` : '')
+        + '.',
+      duration: 5,
+    });
+
+    // Doi tab render xong roi moi cuon
+    setTimeout(() => form.scrollToField(firstField, { behavior: 'smooth', block: 'center' }), 150);
+  };
+
   const onFinish = async (values) => {
     try {
       setLoading(true);
-      
+
       // Convert deadline to ISO format for storage
-      const deadlineISO = values.deadline.format('YYYY-MM-DDT23:59:59.000Z');
+      const deadlineISO = values.deadline ? values.deadline.format('YYYY-MM-DDT23:59:59.000Z') : null;
       const postedAtISO = moment().format('YYYY-MM-DDT10:00:00.000Z');
-      
+
       // Prepare data with all fields
       const jobData = {
         employerId: user.id,
         title: values.title,
         description: values.description,
         shortDescription: values.shortDescription,
-        requirements: Array.isArray(values.requirements) 
-          ? values.requirements 
-          : values.requirements.split('\n').filter(item => item.trim() !== ''),
-        benefits: Array.isArray(values.benefits) 
-          ? values.benefits 
-          : values.benefits.split('\n').filter(item => item.trim() !== ''),
+        // Giu nguyen HTML tu trinh soan thao (giong du lieu mau). Truoc day
+        // .split('\n') bien ca khoi HTML thanh 1 phan tu mang -> hien nguyen "<p>".
+        requirements: values.requirements || '',
+        benefits: values.benefits || '',
         jobTypeId: values.jobTypeId,
         jobType: jobTypes.find(type => type.id === values.jobTypeId)?.name || "remote",
         experienceLevelId: values.experienceLevelId,
@@ -167,8 +201,8 @@ const NewJobPage = () => {
         isRemote,
         workType: isRemote ? 'remote' : values.workType || 'onsite',
         industryIds: values.industryIds || ["1"],
-        skills: values.skills || [],
-        categories: selectedCategories.map(id => {
+        skills: selectedSkills, // ky nang chon o tab "Ky nang" nam trong state, khong phai field cua form
+        categories: (values.categories || selectedCategories).map(id => {
           const category = categories.find(cat => cat.id === id);
           return category ? category.name : id;
         }),
@@ -274,40 +308,41 @@ const NewJobPage = () => {
     setSelectedCategories(selectedCats);
   };
 
-  // Generate hierarchical category options
+  // Danh muc dang cay (Cong nghe thong tin > Phat trien web > Frontend).
+  // Truoc day long OptGroup trong OptGroup, ma Select cua antd chi ho tro 1 cap
+  // nhom -> cac nhom long ben trong hien thanh dong TRONG. Gio lam phang danh
+  // sach, thut le theo cap, dung nhan tieng Viet (label).
   const generateCategoryOptions = (categoriesData) => {
-    // Group categories by parent
-    const categoriesByParent = {};
-    const rootCategories = [];
-
+    const byParent = {};
     categoriesData.forEach(category => {
-      if (!category.parentId) {
-        rootCategories.push(category);
-      } else {
-        if (!categoriesByParent[category.parentId]) {
-          categoriesByParent[category.parentId] = [];
-        }
-        categoriesByParent[category.parentId].push(category);
-      }
+      const key = category.parentId ? String(category.parentId) : 'root';
+      (byParent[key] = byParent[key] || []).push(category);
     });
 
-    // Generate options recursively
-    const generateOptions = (categories) => {
-      return categories.map(category => {
-        const children = categoriesByParent[category.id];
-        if (children && children.length > 0) {
-          return (
-            <Select.OptGroup key={category.id} label={category.name}>
-              <Option key={category.id} value={category.id}>{category.name}</Option>
-              {generateOptions(children)}
-            </Select.OptGroup>
-          );
+    const sortFn = (a, b) => (a.displayOrder || 0) - (b.displayOrder || 0);
+    const result = [];
+    const visited = new Set();
+    const walk = (parentKey, depth) => {
+      (byParent[parentKey] || []).sort(sortFn).forEach(category => {
+        if (visited.has(category.id)) return; // phong du lieu vong lap
+        visited.add(category.id);
+        const text = (category.label || category.name || '').trim();
+        if (text) {
+          result.push({
+            value: category.id,
+            text,
+            label: (
+              <span style={{ paddingLeft: depth * 16, fontWeight: depth === 0 ? 600 : 400 }}>
+                {depth > 0 ? '└ ' : ''}{text}
+              </span>
+            )
+          });
         }
-        return <Option key={category.id} value={category.id}>{category.name}</Option>;
+        walk(String(category.id), depth + 1);
       });
     };
-
-    return generateOptions(rootCategories);
+    walk('root', 0);
+    return result;
   };
 
   // Handle questions
@@ -402,6 +437,8 @@ const NewJobPage = () => {
           form={form}
           layout="vertical"
           onFinish={onFinish}
+          onFinishFailed={onFinishFailed}
+          scrollToFirstError={false}
           initialValues={{
             status: 'active',
             salaryCurrency: 'USD',
@@ -419,7 +456,7 @@ const NewJobPage = () => {
           requiredMark={true}
         >
           <Tabs activeKey={activeTab} onChange={handleTabChange}>
-            <TabPane 
+            <TabPane forceRender
               tab={
                 <span>
                   <FileTextOutlined /> Thông tin cơ bản
@@ -453,7 +490,7 @@ const NewJobPage = () => {
                   <Form.Item
                     name="description"
                     label="Mô tả công việc"
-                    rules={[{ required: true, message: 'Vui lòng nhập mô tả công việc' }]}
+                    rules={[{ required: true, validator: richTextRequired('Vui lòng nhập mô tả công việc') }]}
                   >
                     <ReactQuill 
                       theme="snow" 
@@ -551,7 +588,7 @@ const NewJobPage = () => {
               </div>
             </TabPane>
 
-            <TabPane 
+            <TabPane forceRender
               tab={
                 <span>
                   <TeamOutlined /> Yêu cầu & Phúc lợi
@@ -568,7 +605,7 @@ const NewJobPage = () => {
                   <Form.Item
                     name="requirements"
                     label="Yêu cầu công việc"
-                    rules={[{ required: true, message: 'Vui lòng nhập yêu cầu công việc' }]}
+                    rules={[{ required: true, validator: richTextRequired('Vui lòng nhập yêu cầu công việc') }]}
                   >
                     <ReactQuill 
                       theme="snow" 
@@ -583,7 +620,7 @@ const NewJobPage = () => {
                   <Form.Item
                     name="benefits"
                     label="Quyền lợi"
-                    rules={[{ required: true, message: 'Vui lòng nhập quyền lợi' }]}
+                    rules={[{ required: true, validator: richTextRequired('Vui lòng nhập quyền lợi') }]}
                   >
                     <ReactQuill 
                       theme="snow" 
@@ -596,7 +633,7 @@ const NewJobPage = () => {
               </div>
             </TabPane>
 
-            <TabPane 
+            <TabPane forceRender
               tab={
                 <span>
                   <BulbOutlined /> Kỹ năng & Chuyên môn
@@ -661,10 +698,12 @@ const NewJobPage = () => {
                         mode="multiple"
                         placeholder="Chọn danh mục"
                         onChange={handleCategoryChange}
-                        value={selectedCategories}
-                      >
-                        {generateCategoryOptions(categories)}
-                      </Select>
+                        options={generateCategoryOptions(categories)}
+                        optionFilterProp="text"
+                        optionLabelProp="text"
+                        showSearch
+                        allowClear
+                      />
                     </Form.Item>
 
                     <Form.Item
@@ -809,7 +848,7 @@ const NewJobPage = () => {
               </Card>
             </TabPane>
 
-            <TabPane 
+            <TabPane forceRender
               tab={
                 <span>
                   <EnvironmentOutlined /> Địa điểm & Hình thức
@@ -883,7 +922,7 @@ const NewJobPage = () => {
               </div>
             </TabPane>
 
-            <TabPane 
+            <TabPane forceRender
               tab={
                 <span>
                   <DollarOutlined /> Lương & Quyền lợi
@@ -964,7 +1003,7 @@ const NewJobPage = () => {
               </div>
             </TabPane>
 
-            <TabPane 
+            <TabPane forceRender
               tab={
                 <span>
                   <QuestionCircleOutlined /> Câu hỏi ứng tuyển

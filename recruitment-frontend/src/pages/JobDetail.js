@@ -28,6 +28,7 @@ import {
   FilePdfOutlined
 } from '@ant-design/icons';
 import ApplicationForm from '../components/candidate/Applications/ApplicationForm';
+import RichText from '../components/common/RichText';
 
 const { Title, Paragraph, Text } = Typography;
 
@@ -183,25 +184,14 @@ const JobDetail = () => {
   };
 
   // Safe render for arrays
-  const renderList = (items, title) => {
-    if (!items || !Array.isArray(items) || items.length === 0) {
-      return (
-        <Card title={title} style={{ marginBottom: 16 }}>
-          <Text type="secondary">Không có thông tin</Text>
-        </Card>
-      );
-    }
-
-    return (
-      <Card title={title} style={{ marginBottom: 16 }}>
-        <ul>
-          {items.map((item, index) => (
-            <li key={index} dangerouslySetInnerHTML={{ __html: item }} />
-          ))}
-        </ul>
-      </Card>
-    );
-  };
+  // Du lieu co the la chuoi HTML (du lieu mau) hoac mang -> truoc day chi nhan
+  // mang nen moi tin mau deu hien "Khong co thong tin". RichText xu ly ca hai
+  // va loc HTML (khong chen thang bang dangerouslySetInnerHTML nua).
+  const renderList = (items, title) => (
+    <Card title={title} style={{ marginBottom: 16 }}>
+      <RichText value={items} emptyText="Không có thông tin" />
+    </Card>
+  );
 
   if (loading) {
     return (
@@ -314,9 +304,7 @@ const JobDetail = () => {
           <div className="stack-4">
             {/* Description */}
             <Card title={<><FileTextOutlined /> Mô tả công việc</>}>
-              <Paragraph>
-                <div dangerouslySetInnerHTML={{ __html: job.description || 'Không có mô tả' }} />
-              </Paragraph>
+              <RichText value={job.description} emptyText="Không có mô tả" />
             </Card>
 
             {/* Requirements */}

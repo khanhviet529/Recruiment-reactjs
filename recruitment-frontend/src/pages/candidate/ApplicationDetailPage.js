@@ -53,6 +53,7 @@ import moment from 'moment';
 import parse from 'html-react-parser';
 import ApplicationStatus from '../../components/candidate/Applications/ApplicationStatus';
 import { formatSalary, formatLocation } from '../../utils/formatters';
+import RichText from '../../components/common/RichText';
 
 const { Title, Text, Paragraph } = Typography;
 const { TabPane } = Tabs;
@@ -688,29 +689,18 @@ const ApplicationDetailPage = () => {
           <Card title="Thông tin công việc" className="mb-4">
             <div className="mb-4">
               <Title level={5}>Mô tả công việc</Title>
-              <Paragraph>{job.description}</Paragraph>
+              {/* Noi dung tu trinh soan thao la HTML -> truoc day hien nguyen "<p>" */}
+              <RichText value={job.description} emptyText="Không có mô tả" />
             </div>
-            
+
             <div className="mb-4">
               <Title level={5}>Yêu cầu</Title>
-              <ul>
-                {Array.isArray(job.requirements) ? job.requirements.map((req, index) => (
-                  <li key={index}>{req}</li>
-                )) : (
-                  <li>Không có thông tin yêu cầu</li>
-                )}
-              </ul>
+              <RichText value={job.requirements} emptyText="Không có thông tin yêu cầu" />
             </div>
-            
+
             <div>
               <Title level={5}>Quyền lợi</Title>
-              <ul>
-                {Array.isArray(job.benefits) ? job.benefits.map((benefit, index) => (
-                  <li key={index}>{benefit}</li>
-                )) : (
-                  <li>Không có thông tin quyền lợi</li>
-                )}
-              </ul>
+              <RichText value={job.benefits} emptyText="Không có thông tin quyền lợi" />
             </div>
             
             <Divider />

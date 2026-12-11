@@ -43,6 +43,7 @@ import SimpleApplicationForm from '../../components/candidate/Applications/Simpl
 import CVUploader from '../../components/common/CVUploader';
 import { CLOUDINARY_CONFIG } from '../../services/configService';
 import { formatSalary } from '../../utils/formatters';
+import RichText from '../../components/common/RichText';
 
 const { Title, Text, Paragraph } = Typography;
 
@@ -593,19 +594,20 @@ const JobDetailPage = () => {
           {/* Job Description */}
           <div className="job-description mb-4">
             <h4>Mô tả công việc</h4>
-            {job.description && parse(job.description)}
+            {/* parse() mot MANG (tin tao bang form cu) se crash -> dung RichText */}
+            <RichText value={job.description} emptyText="Không có mô tả" />
           </div>
-          
+
           {/* Requirements */}
           <div className="job-requirements mb-4">
             <h4>Yêu cầu công việc</h4>
-            {job.requirements && parse(job.requirements)}
+            <RichText value={job.requirements} />
           </div>
-          
+
           {/* Benefits */}
           <Card title="Quyền lợi" className="mb-4">
             <div className="rich-text-content">
-              {job.benefits && parse(job.benefits)}
+              <RichText value={job.benefits} />
             </div>
           </Card>
         </Col>

@@ -15,12 +15,24 @@ import {
 import moment from 'moment';
 import ReactQuill from 'react-quill';
 import 'react-quill/dist/quill.snow.css';
+import { isRichTextEmpty } from '../../components/common/RichText';
 import '../../styles/NewJobPage.scss';
 
 const { TextArea } = Input;
 const { Option } = Select;
 const { TabPane } = Tabs;
 const { Text, Title } = Typography;
+
+// O ReactQuill bo trong van la "<p><br></p>" -> kiem tra theo noi dung chu that
+const richTextRequired = (msg) => (_, value) =>
+  isRichTextEmpty(value) ? Promise.reject(new Error(msg)) : Promise.resolve();
+
+// Truong nao nam o tab nao (de chuyen toi dung tab khi thieu truong bat buoc)
+const FIELD_TAB = {title: 'general', shortDescription: 'general', description: 'general', positions: 'general', deadline: 'general', status: 'general', pauseReason: 'general', requirements: 'details', benefits: 'details', salaryMin: 'salary', salaryMax: 'salary', salaryCurrency: 'salary', salaryPeriod: 'salary', experienceLevelId: 'salary', minExperienceYears: 'salary', educationLevelId: 'salary', locationId: 'location', workType: 'location', jobTypeId: 'location', industryIds: 'location'};
+const TAB_LABEL = {
+  general: 'Thông tin cơ bản', details: 'Yêu cầu & Phúc lợi', salary: 'Lương & Phân loại',
+  location: 'Địa điểm & Loại hình', skills: 'Kỹ năng & Tags', questions: 'Câu hỏi ứng tuyển',
+};
 
 const EditJobPage = () => {
   const { id } = useParams();
@@ -185,6 +197,21 @@ const EditJobPage = () => {
     } finally {
       setLoading(false);
     }
+  };
+
+  // Thieu truong bat buoc: canh bao + chuyen den tab chua truong dau tien bi thieu
+  const onFinishFailed = ({ errorFields = [] }) => {
+    if (errorFields.length === 0) return;
+    const firstField = errorFields[0].name[0];
+    const tab = FIELD_TAB[firstField];
+    if (tab && tab !== activeTab) setActiveTab(tab);
+    const tabs = [...new Set(errorFields.map(e => FIELD_TAB[e.name[0]]).filter(Boolean))];
+    message.warning({
+      content: `Còn ${errorFields.length} trường bắt buộc chưa điền`
+        + (tabs.length ? ` ở tab: ${tabs.map(t => TAB_LABEL[t]).join(', ')}` : '') + '.',
+      duration: 5,
+    });
+    setTimeout(() => form.scrollToField(firstField, { behavior: 'smooth', block: 'center' }), 150);
   };
 
   const onFinish = async (values) => {
@@ -378,10 +405,12 @@ const EditJobPage = () => {
           form={form}
           layout="vertical"
           onFinish={onFinish}
+          onFinishFailed={onFinishFailed}
+          scrollToFirstError={false}
           requiredMark={true}
         >
           <Tabs activeKey={activeTab} onChange={handleTabChange}>
-            <TabPane 
+            <TabPane forceRender
               tab={
                 <span>
                   <FileTextOutlined /> Thông tin cơ bản
@@ -415,7 +444,7 @@ const EditJobPage = () => {
                   <Form.Item
                     name="description"
                     label="Mô tả công việc"
-                    rules={[{ required: true, message: 'Vui lòng nhập mô tả công việc' }]}
+                    rules={[{ required: true, validator: richTextRequired('Vui lòng nhập mô tả công việc') }]}
                   >
                     <ReactQuill 
                       theme="snow" 
@@ -513,7 +542,7 @@ const EditJobPage = () => {
               </div>
             </TabPane>
 
-            <TabPane 
+            <TabPane forceRender
               tab={
                 <span>
                   <TeamOutlined /> Yêu cầu & Phúc lợi
@@ -526,7 +555,7 @@ const EditJobPage = () => {
                   <Form.Item
                     name="requirements"
                     label="Yêu cầu công việc"
-                    rules={[{ required: true, message: 'Vui lòng nhập yêu cầu công việc' }]}
+                    rules={[{ required: true, validator: richTextRequired('Vui lòng nhập yêu cầu công việc') }]}
                   >
                     <ReactQuill 
                       theme="snow" 
@@ -546,7 +575,7 @@ const EditJobPage = () => {
                   <Form.Item
                     name="benefits"
                     label="Quyền lợi"
-                    rules={[{ required: true, message: 'Vui lòng nhập quyền lợi' }]}
+                    rules={[{ required: true, validator: richTextRequired('Vui lòng nhập quyền lợi') }]}
                   >
                     <ReactQuill 
                       theme="snow" 
@@ -564,7 +593,7 @@ const EditJobPage = () => {
               </div>
             </TabPane>
 
-            <TabPane 
+            <TabPane forceRender
               tab={
                 <span>
                   <DollarOutlined /> Lương & Phân loại
@@ -681,7 +710,7 @@ const EditJobPage = () => {
               </div>
             </TabPane>
 
-            <TabPane 
+            <TabPane forceRender
               tab={
                 <span>
                   <EnvironmentOutlined /> Địa điểm & Loại hình
@@ -771,7 +800,7 @@ const EditJobPage = () => {
               </div>
             </TabPane>
 
-            <TabPane 
+            <TabPane forceRender
               tab={
                 <span>
                   <BulbOutlined /> Kỹ năng & Tags
@@ -858,7 +887,7 @@ const EditJobPage = () => {
               </div>
             </TabPane>
 
-            <TabPane 
+            <TabPane forceRender
               tab={
                 <span>
                   <QuestionCircleOutlined /> Câu hỏi ứng tuyển

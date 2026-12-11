@@ -3,6 +3,7 @@ import { useSelector } from 'react-redux';
 import { Link, useParams, useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import { Button, Card, Table, Tag, Space, Modal, Input, Spin, Alert, Tooltip, message } from 'antd';
+import RichText from '../../components/common/RichText';
 import {
   EditOutlined,
   DeleteOutlined,
@@ -55,22 +56,8 @@ const formatSalary = (salary) => {
   return `${(salary.min || salary.max).toLocaleString('vi-VN')} ${unit}`;
 };
 
-// Mô tả / yêu cầu / quyền lợi có thể là chuỗi HTML hoặc mảng, tùy tin được tạo bằng form nào
-const RichText = ({ value }) => {
-  if (Array.isArray(value) && value.length > 0) {
-    return (
-      <ul style={{ margin: 0, paddingLeft: 20 }}>
-        {value.map((item, index) => (
-          <li key={index}>{item}</li>
-        ))}
-      </ul>
-    );
-  }
-  if (typeof value === 'string' && value.trim()) {
-    return <div dangerouslySetInnerHTML={{ __html: value }} />;
-  }
-  return <span className="muted">Chưa có thông tin</span>;
-};
+// Mô tả / yêu cầu / quyền lợi: dùng RichText chung (xử lý cả chuỗi HTML lẫn mảng,
+// trước đây mảng chứa HTML bị in nguyên thẻ "<ul><li>").
 
 const InfoItem = ({ label, children }) => (
   <div>
