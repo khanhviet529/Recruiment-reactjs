@@ -294,6 +294,258 @@ const middlewares = jsonServer.defaults();
 
 app.use(middlewares);
 
+/* ------------------------------------------------------------------
+ * THONG BAO TU DONG
+ * Moi luong (ung vien, nha tuyen dung, admin) deu di qua server, nen tao
+ * thong bao o day thay vi rai rac o tung trang frontend.
+ * ------------------------------------------------------------------ */
+const sameId = (a, b) => a != null && b != null && String(a) === String(b);
+
+const findJob = (jobId) => router.db.get('jobs').find(j => sameId(j.id, jobId)).value();
+const companyNameOf = (employerUserId) => {
+  const emp = router.db.get('employers').find(e => sameId(e.userId, employerUserId)).value();
+  return (emp && emp.companyName) || '';
+};
+const candidateNameOf = (app) => {
+  const c = router.db.get('candidates').find(x => sameId(x.userId, app.candidateId)).value();
+  const full = c ? `${c.firstName || ''} ${c.lastName || ''}`.trim() : '';
+  if (full) return full;
+  if (app.fullName) return app.fullName;
+  const u = router.db.get('users').find(x => sameId(x.id, app.candidateId)).value();
+  return (u && (u.name || u.email)) || 'Một ứng viên';
+};
+// Ten vi tri: lay tu tin dang con, neu tin da bi xoa thi lay tu ban chup trong don
+const jobTitleOf = (app) => {
+  const job = findJob(app.jobId);
+  return (job && job.title) || (app.jobSnapshot && app.jobSnapshot.title) || 'vị trí đã ứng tuyển';
+};
+
+const pushNotification = ({ recipient, type, title, message, link, data = {} }) => {
+  if (!recipient) return;
+  const now = new Date().toISOString();
+  router.db.get('notifications').push({
+    id: `n${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`,
+    recipient: String(recipient),
+    type, title, message, link,
+    read: false,
+    createdAt: now,
+    updatedAt: now,
+    data,
+  }).write();
+};
+
+// Noi dung thong bao gui ung vien khi nha tuyen dung doi trang thai don
+const STATUS_NOTIFY = {
+  reviewing: {
+    title: 'Hồ sơ đang được xem xét',
+    msg: (job, company) => `${company || 'Nhà tuyển dụng'} đang xem xét hồ sơ của bạn cho vị trí ${job}.`,
+  },
+  interviewing: {
+    title: 'Bạn được mời phỏng vấn',
+    msg: (job, company) => `Chúc mừng! ${company || 'Nhà tuyển dụng'} mời bạn phỏng vấn vị trí ${job}. Hãy kiểm tra email để biết lịch hẹn.`,
+  },
+  offered: {
+    title: 'Bạn nhận được đề nghị công việc',
+    msg: (job, company) => `${company || 'Nhà tuyển dụng'} gửi đề nghị công việc cho vị trí ${job}.`,
+  },
+  hired: {
+    title: 'Chúc mừng, bạn đã trúng tuyển',
+    msg: (job, company) => `Bạn đã trúng tuyển vị trí ${job}${company ? ` tại ${company}` : ''}.`,
+  },
+  rejected: {
+    title: 'Kết quả ứng tuyển',
+    msg: (job, company) => `Rất tiếc, hồ sơ của bạn cho vị trí ${job}${company ? ` tại ${company}` : ''} chưa phù hợp ở thời điểm này. Cảm ơn bạn đã quan tâm.`,
+  },
+};
+
+// Ghi nho trang thai + lich phong van CU cua don truoc khi json-server cap nhat
+app.use('/applications/:id', (req, res, next) => {
+  if (req.method === 'PATCH' || req.method === 'PUT') {
+    const old = router.db.get('applications').find(a => sameId(a.id, req.params.id)).value();
+    req.oldApplicationStatus = old ? old.status : undefined;
+    req.oldInterviewAt = old && old.interview ? old.interview.scheduledAt : undefined;
+  }
+  next();
+});
+
+// "14:30, Thứ Hai 15/12/2026" theo gio Viet Nam
+const formatVnDateTime = (iso) => {
+  const d = new Date(iso);
+  if (isNaN(d)) return '';
+  const opt = { timeZone: 'Asia/Ho_Chi_Minh' };
+  const time = d.toLocaleTimeString('vi-VN', { ...opt, hour: '2-digit', minute: '2-digit' });
+  const day = d.toLocaleDateString('vi-VN', { ...opt, weekday: 'long', day: '2-digit', month: '2-digit', year: 'numeric' });
+  return `${time}, ${day}`;
+};
+
+// Ung vien co ky nang trung voi tin (khong phan biet hoa thuong)
+const matchCandidatesBySkills = (job) => {
+  const jobSkills = (Array.isArray(job.skills) ? job.skills : [])
+    .map(s => String(typeof s === 'object' ? (s.name || '') : s).trim().toLowerCase())
+    .filter(Boolean);
+  if (jobSkills.length === 0) return [];
+  return router.db.get('candidates').value()
+    .map((c) => {
+      const mine = (Array.isArray(c.skills) ? c.skills : [])
+        .map(s => String(typeof s === 'object' ? (s.name || '') : s).trim());
+      const matched = mine.filter(s => jobSkills.includes(s.toLowerCase()));
+      return { candidate: c, matched };
+    })
+    .filter(x => x.candidate.userId && x.matched.length > 0);
+};
+
+// Sau khi json-server ghi xong -> tao thong bao tuong ung
+router.render = (req, res) => {
+  const data = res.locals.data;
+  try {
+    const isApplications = /^\/applications(\/|$)/.test(req.path);
+    const ok = res.statusCode >= 200 && res.statusCode < 300;
+
+    // 0) Nha tuyen dung dang tin moi -> bao ung vien co ky nang phu hop
+    if (req.method === 'POST' && /^\/jobs\/?$/.test(req.path) && ok && data && data.id
+        && (data.status || 'active') === 'active') {
+      const company = data.companyName || companyNameOf(data.employerId);
+      matchCandidatesBySkills(data).forEach(({ candidate, matched }) => {
+        pushNotification({
+          recipient: candidate.userId,
+          type: 'job_posted',
+          title: 'Việc làm mới phù hợp với bạn',
+          message: `${data.title}${company ? ` tại ${company}` : ''}${data.location ? ` (${data.location})` : ''}. Khớp kỹ năng: ${matched.slice(0, 4).join(', ')}.`,
+          link: `/jobs/${data.id}`,
+          data: { jobId: data.id, matchedSkills: matched },
+        });
+      });
+    }
+
+    if (isApplications && ok && data && data.id) {
+      // 1) Ung vien nop don -> bao nha tuyen dung
+      if (req.method === 'POST') {
+        const job = findJob(data.jobId);
+        if (job) {
+          pushNotification({
+            recipient: job.employerId,
+            type: 'application_received',
+            title: data.reappliedAt ? 'Ứng viên nộp lại hồ sơ' : 'Đơn ứng tuyển mới',
+            message: `${candidateNameOf(data)} vừa ứng tuyển vị trí ${job.title}.`,
+            link: `/employer/applications/${data.id}`,
+            data: { applicationId: data.id, jobId: job.id },
+          });
+        }
+      }
+
+      // 2a) Lich phong van moi / doi lich -> bao ung vien kem chi tiet
+      const isUpdate = req.method === 'PATCH' || req.method === 'PUT';
+      const newInterviewAt = data.interview && data.interview.scheduledAt;
+      const interviewNotified = isUpdate && newInterviewAt && newInterviewAt !== req.oldInterviewAt;
+      if (interviewNotified) {
+        const job = findJob(data.jobId);
+        const company = job ? companyNameOf(job.employerId) : (data.jobSnapshot && data.jobSnapshot.companyName);
+        const iv = data.interview;
+        const where = iv.mode === 'online'
+          ? `Online${iv.location ? ` (${iv.location})` : ''}`
+          : `Trực tiếp${iv.location ? ` tại ${iv.location}` : ''}`;
+        pushNotification({
+          recipient: data.candidateId,
+          type: 'interview_scheduled',
+          title: req.oldInterviewAt ? 'Lịch phỏng vấn đã thay đổi' : 'Bạn có lịch phỏng vấn',
+          message: `${company || 'Nhà tuyển dụng'} hẹn phỏng vấn vị trí ${jobTitleOf(data)} lúc ${formatVnDateTime(newInterviewAt)}. Hình thức: ${where}.`,
+          link: `/candidate/applications/${data.id}`,
+          data: { applicationId: data.id, jobId: data.jobId, interview: iv },
+        });
+      }
+
+      // 2b) Trang thai don thay doi
+      // (chuyen sang "interviewing" ma da gui lich o tren thi khong bao trung lan nua)
+      if (isUpdate && data.status && data.status !== req.oldApplicationStatus
+          && !(data.status === 'interviewing' && interviewNotified)) {
+        const job = findJob(data.jobId);
+        const jobTitle = jobTitleOf(data);
+
+        if (data.status === 'withdrawn') {
+          // Ung vien rut ho so -> bao nha tuyen dung
+          if (job) {
+            pushNotification({
+              recipient: job.employerId,
+              type: 'application_withdrawn',
+              title: 'Ứng viên đã rút hồ sơ',
+              message: `${candidateNameOf(data)} đã rút hồ sơ ứng tuyển vị trí ${jobTitle}.`,
+              link: `/employer/applications/${data.id}`,
+              data: { applicationId: data.id, jobId: data.jobId },
+            });
+          }
+        } else if (STATUS_NOTIFY[data.status]) {
+          // Nha tuyen dung doi trang thai -> bao ung vien
+          const cfg = STATUS_NOTIFY[data.status];
+          const company = job ? companyNameOf(job.employerId) : (data.jobSnapshot && data.jobSnapshot.companyName);
+          pushNotification({
+            recipient: data.candidateId,
+            type: 'application_status_changed',
+            title: cfg.title,
+            message: cfg.msg(jobTitle, company),
+            link: `/candidate/applications/${data.id}`,
+            data: { applicationId: data.id, jobId: data.jobId, status: data.status },
+          });
+        }
+      }
+    }
+  } catch (err) {
+    // Loi tao thong bao khong duoc lam hong request chinh
+    console.error('Notification hook error:', err);
+  }
+  res.jsonp(data);
+};
+
+/* ------------------------------------------------------------------
+ * XOA TIN TUYEN DUNG
+ * Khong xoa don ung tuyen cua ung vien. Truoc khi xoa tin, chup lai thong tin
+ * tin (ten, cong ty, dia diem, luong) vao tung don + danh dau jobDeleted, de
+ * ung vien van xem duoc lich su va biet tin da bi go. Gui thong bao cho cac
+ * ung vien con dang cho ket qua.
+ * ------------------------------------------------------------------ */
+app.delete('/jobs/:id', (req, res, next) => {
+  const job = findJob(req.params.id);
+  if (!job) return next(); // de handler chung tra 404
+
+  const now = new Date().toISOString();
+  const companyName = companyNameOf(job.employerId);
+  const snapshot = {
+    id: job.id,
+    title: job.title,
+    companyName,
+    employerId: job.employerId,
+    location: job.location,
+    salary: job.salary,
+    jobType: job.jobType,
+  };
+  const ACTIVE = ['pending', 'reviewing', 'interviewing', 'offered'];
+
+  router.db.get('applications')
+    .filter(a => sameId(a.jobId, job.id))
+    .value()
+    .forEach((a) => {
+      router.db.get('applications')
+        .find(x => sameId(x.id, a.id))
+        .assign({ jobSnapshot: snapshot, jobDeleted: true, jobDeletedAt: now })
+        .write();
+
+      if (ACTIVE.includes(a.status)) {
+        pushNotification({
+          recipient: a.candidateId,
+          type: 'job_removed',
+          title: 'Tin tuyển dụng đã ngừng',
+          message: `Tin "${job.title}"${companyName ? ` của ${companyName}` : ''} đã bị gỡ. Đơn ứng tuyển của bạn vẫn được lưu để xem lại.`,
+          link: `/candidate/applications/${a.id}`,
+          data: { applicationId: a.id, jobId: job.id },
+        });
+      }
+    });
+
+  // Tin da xoa thi bo khoi danh sach "viec da luu" cua ung vien
+  router.db.get('savedJobs').remove(s => sameId(s.jobId, job.id)).write();
+
+  next(); // handler DELETE chung ben duoi xoa chinh ban ghi job
+});
+
 // DELETE chi xoa DUNG 1 ban ghi.
 // json-server 0.17 sau moi lenh DELETE se quet ca DB va xoa moi ban ghi co
 // truong "xxxId" khong tro toi id nao trong bang "xxxs" (cascade). O DB nay
